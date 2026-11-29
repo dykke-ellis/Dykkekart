@@ -32,10 +32,12 @@
   <!-- Meny -->
   <div class="menu" id="menu" hidden>
     <div class="msec">Vis på kartet</div>
-    <div class="tg2">
+    <div class="tg2 nb">
       <label class="tgl"><span class="dot w"></span>Vrak<input type="checkbox" id="fVrak" checked><i></i></label>
       <label class="tgl"><span class="dot n"></span>Natur<input type="checkbox" id="fNatur" checked><i></i></label>
     </div>
+    <div class="msec">Nivå <small>(fra Dykkepedia)</small></div>
+    <div class="lvls" id="lvls"><button data-l="1">1</button><button data-l="2">2</button><button data-l="3">3</button></div>
     <button class="mi" data-open="add"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span><b>Legg til dykkeplass</b><small>Marker et nytt vrak eller dykkested</small></span><em>›</em></button>
     <button class="mi" data-open="saved"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg><span><b>Lagrede plasser</b><small id="savedCount">0 plasser</small></span><em>›</em></button>
     <button class="mi" data-open="filters"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg><span><b>Flere filtre</b><small id="filterSum">Type, dybde, landsdel</small></span><em>›</em></button>

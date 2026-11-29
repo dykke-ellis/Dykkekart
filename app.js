@@ -21,7 +21,8 @@ const isNat = t => t === 'natur';
 
 // ---------- Innstillinger ----------
 const settings = Object.assign({ theme: 'auto', base: 'topo', dTall: false, dKoter: false }, store.get('settings', {}));
-let filters = Object.assign({ vrak: true, natur: true, types: Object.keys(TYPES).filter(t => t !== 'natur'), regions: REGIONS.slice(), maxDepth: 0, onlyDepth: false }, store.get('filters', {}));
+let filters = Object.assign({ vrak: true, natur: true, types: Object.keys(TYPES).filter(t => t !== 'natur'), regions: REGIONS.slice(), maxDepth: 0, onlyDepth: false, levels: [1, 2, 3] }, store.get('filters', {}));
+if (!Array.isArray(filters.levels)) filters.levels = [1, 2, 3];
 let saved = new Set(store.get('saved', []));
 let own = store.get('own', []);
 const mq = matchMedia('(prefers-color-scheme: dark)');
@@ -73,7 +74,8 @@ const depthNum = d => d ? parseInt(String(d).split('–').pop(), 10) : null;
 function visible(p) {
   if (isNat(p.type) ? !filters.natur : !filters.vrak) return false;
   if (!isNat(p.type) && !filters.types.includes(p.type)) return false;
-  if (!p.own && !filters.regions.includes(p.region)) return false;
+  if (!p.own && p.region && !filters.regions.includes(p.region)) return false;
+  if (p.lvl && !filters.levels.includes(p.lvl)) return false;
   const dn = depthNum(p.depth);
   if (filters.onlyDepth && dn == null) return false;
   if (filters.maxDepth && dn != null && parseInt(String(p.depth), 10) > filters.maxDepth) return false;
@@ -98,9 +100,26 @@ function render() {
   $('#savedCount').textContent = (saved.size + own.length) === 1 ? '1 plass' : (saved.size + own.length) + ' plasser';
 }
 
-fetch('vrak.json').then(r => r.json()).then(rows => {
-  places = rows.map(r => ({ id: 'v' + r[0], name: r[1] || 'Uten navn', type: r[2], lat: r[3], lon: r[4], region: r[5], years: r[6], depth: r[7], desc: r[8], img: r[9] }))
-    .concat(own.map(o => Object.assign({ own: true }, o)));
+const REGFIX = { 'Trøndelag': 'Midt-Norge' };
+function parseLvl(v) {
+  v = String(v || '').toLowerCase();
+  if (/alle/.test(v)) return 1;
+  if (/trimix|cave|grotte|tek/.test(v)) return 3;
+  const m = v.match(/[123]/); return m ? +m[0] : null;
+}
+const dpDepth = f => { const v = (f.dykkedybde || f.dybde || '').replace(/\s*(meter|msv|m)\b\.?/gi, '').replace(/\s*-\s*/g, '–').trim(); return /^\d/.test(v) && v.length < 14 ? v : null; };
+const dpImg = f => f.bilde && /\.(jpe?g|png|gif)$/i.test(f.bilde) ? 'https://dykkepedia.com/wiki/Spesial:Filsti/' + encodeURIComponent(f.bilde.replace(/ /g, '_')) + '?width=480' : null;
+Promise.all([fetch('vrak.json').then(r => r.json()), fetch('dp.json').then(r => r.json()).catch(() => [])]).then(([rows, dps]) => {
+  places = rows.map(r => ({ id: 'v' + r[0], name: r[1] || 'Uten navn', type: r[2], lat: r[3], lon: r[4], region: r[5], years: r[6], depth: r[7], desc: r[8], img: r[9], dp: [] }));
+  const byId = new Map(places.map(p => [p.id, p]));
+  dps.forEach(([t, lat, lon, kind, reg, f, match], i) => {
+    const e = { title: t, f, lvl: parseLvl(f['nivå']) };
+    const tgt = match != null && byId.get('v' + match);
+    if (tgt) { tgt.dp.push(e); if (tgt.lvl == null) tgt.lvl = e.lvl; if (!tgt.img) tgt.img = dpImg(f); return; }
+    places.push({ id: 'd' + i, name: t, type: kind === 'natur' ? 'natur' : kind === 'fly' ? 'fly' : 'skip', lat, lon, region: REGFIX[reg] || reg || null,
+      years: null, depth: dpDepth(f), desc: null, img: dpImg(f), dp: [e], lvl: e.lvl, dpOnly: true });
+  });
+  places = places.concat(own.map(o => Object.assign({ own: true, dp: [] }, o)));
   render();
   const h = location.hash.slice(1);
   if (h && places.some(p => p.id === h)) openPlace(h);
@@ -122,6 +141,44 @@ function fmtDist(p) {
 function linkify(t) {
   return esc(t).replace(/https?:\/\/[^\s<]+[^\s<.,)]/g, u => '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>');
 }
+const DPF = [['nivå', 'Nivå'], ['tilgjengelighet', 'Tilgang'], ['dykkedybde', 'Dykkedybde'], ['dybde', 'Dybde'], ['bunn', 'Bunn'], ['strøm', 'Strøm'], ['liv', 'Liv'],
+  ['parkering', 'Parkering'], ['båtrampe', 'Båtrampe'], ['type', 'Skipstype'], ['lengde', 'Lengde'], ['bredde', 'Bredde'], ['tonnasje', 'Tonnasje'], ['bygget', 'Bygget'], ['forlis', 'Forlis']];
+const dpUrl = t => 'https://dykkepedia.com/wiki/' + encodeURIComponent(t.replace(/ /g, '_'));
+function dpSection(e, k) {
+  const f = Object.assign({}, e.f);
+  if (f.dykkedybde) delete f.dybde;   // for vrak er «dybde» skipets dypgang
+  const rows = DPF.filter(([key]) => f[key]).map(([key, l]) => '<div><dt>' + l + '</dt><dd>' + esc(f[key].replace(/^(\d+(?:[,.]\d+)?)\s*f$/, '$1 fot')) + '</dd></div>').join('');
+  return '<section class="dps"><div class="dph"><span class="dpb">Dykkepedia</span><b>' + esc(e.title) + '</b></div>' +
+    (rows ? '<dl class="dpf">' + rows + '</dl>' : '') +
+    '<div class="desc dpt" id="dpText' + k + '"><span class="mut">Henter artikkelen …</span></div>' +
+    '<a class="dpl" href="' + esc(dpUrl(e.title)) + '" target="_blank" rel="noopener">Les hele artikkelen på Dykkepedia ›</a></section>';
+}
+const SKIP = /^(kart|været|været.*|referanser|kilder|film|video|bilder|galleri|se også|eksterne lenker)$/i;
+async function loadArticle(title, el) {
+  if (!el) return;
+  const cache = store.get('dpcache', {});
+  const show = html => { if (el.isConnected) el.innerHTML = html || '<span class="mut">Artikkelen har ingen tekst ennå.</span>'; };
+  if (cache[title]) show(cache[title].h);
+  try {
+    const r = await fetch('https://dykkepedia.com/mediawiki/api.php?action=parse&format=json&formatversion=2&origin=*&redirects=1&disableeditsection=1&prop=text&page=' + encodeURIComponent(title));
+    const j = await r.json(); if (!j.parse) throw 0;
+    const doc = new DOMParser().parseFromString(j.parse.text, 'text/html');
+    const root = doc.querySelector('.mw-parser-output') || doc.body;
+    root.querySelectorAll('table,script,style,sup,.reference,.references,.mw-references-wrap,.toc,figure,.thumb,.gallery,iframe,img,.mw-editsection,.maps-map,noscript').forEach(n => n.remove());
+    let out = '', skip = false;
+    for (const n of root.children) {
+      const tag = n.tagName;
+      if (/^H[2-4]$/.test(tag)) { const h = n.textContent.trim(); skip = SKIP.test(h); if (!skip && h) out += '<h4>' + esc(h) + '</h4>'; continue; }
+      if (skip) continue;
+      if (tag === 'UL' || tag === 'OL') { const li = [...n.querySelectorAll('li')].map(x => x.textContent.trim()).filter(Boolean); if (li.length) out += '<ul>' + li.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>'; continue; }
+      if (tag === 'P' || tag === 'DL' || tag === 'DIV' || tag === 'BLOCKQUOTE') { const t = n.textContent.replace(/\s+\n/g, '\n').trim(); if (t) out += '<p>' + esc(t) + '</p>'; }
+    }
+    out = out.replace(/(<h4>[^<]*<\/h4>)+(?=<h4>|$)/g, '');
+    cache[title] = { h: out, t: Date.now() };
+    const keys = Object.keys(cache); if (keys.length > 80) keys.sort((a, b) => cache[a].t - cache[b].t).slice(0, keys.length - 80).forEach(k => delete cache[k]);
+    store.set('dpcache', cache); show(out);
+  } catch { if (!cache[title]) show('<span class="mut">Fikk ikke hentet teksten fra Dykkepedia nå. Trenger nett første gang.</span>'); }
+}
 function openPlace(id) {
   const p = places.find(x => x.id === id); if (!p) return;
   const prev = selId; selId = id;
@@ -132,16 +189,20 @@ function openPlace(id) {
   const coord = p.lat.toFixed(5) + ', ' + p.lon.toFixed(5);
   $('#sheetBody').innerHTML =
     '<div class="hd"><div class="t"><div class="chips"><span class="chip ' + (nat ? 'n' : 'w') + '">' + (nat ? 'NATUR' : 'VRAK · ' + esc(TYPES[p.type]).toUpperCase()) + '</span>' +
-    (p.own ? '<span class="chip">Min plass</span>' : '') + '</div>' +
+    (p.own ? '<span class="chip">Min plass</span>' : '') + (p.dpOnly ? '<span class="chip dpc">Dykkepedia</span>' : '') + '</div>' +
     '<h2><span>' + esc(p.name) + '</span><button class="star' + (saved.has(id) ? ' on' : '') + '" id="starBtn" aria-label="Lagre"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg></button></h2>' +
-    '<div class="sub">' + esc(p.region || 'Egen plass') + esc(fmtDist(p)) + '</div></div>' +
+    '<div class="sub">' + esc(p.region || (p.own ? 'Egen plass' : 'Dykkepedia')) + esc(fmtDist(p)) + '</div></div>' +
     (p.img ? '<img class="pic" alt="" referrerpolicy="no-referrer" loading="lazy" src="' + esc(p.img) + '" onerror="this.remove()">' : '') + '</div>' +
     '<div class="stats"><div class="stat"><small>Dybde</small><b>' + (p.depth ? esc(p.depth) + ' m' : '–') + '</b></div>' +
-    '<div class="stat"><small>Årstall</small><b>' + (p.years ? esc(p.years) : '–') + '</b></div>' +
+    (p.dpOnly ? '<div class="stat"><small>Nivå</small><b>' + (p.lvl || '–') + '</b></div>'
+      : '<div class="stat"><small>Årstall</small><b>' + (p.years ? esc(p.years) : '–') + '</b></div>') +
     '<div class="stat"><small>Type</small><b>' + esc(TYPES[p.type]) + '</b></div></div>' +
-    '<div class="desc">' + (p.desc ? linkify(p.desc) : '<span style="color:var(--mut)">Ingen beskrivelse.</span>') + '</div>' +
+    (p.dpOnly ? '' : '<div class="desc">' + (p.desc ? linkify(p.desc) : '<span style="color:var(--mut)">Ingen beskrivelse.</span>') + '</div>' +
+      (p.own ? '' : '<div class="note">Kilde: kartet «Vrakdykking i Norge». Dybden er hentet fra teksten og kan være unøyaktig.</div>')) +
+    p.dp.map((e, k) => dpSection(e, k)).join('') +
     '<div class="row"><button class="btn ghost" id="copyBtn">Kopier posisjon</button>' + (p.own ? '<button class="btn ghost" id="editBtn">Rediger</button>' : '') + '</div>' +
-    '<div class="note">Posisjon ' + coord + '. ' + (p.own ? 'Lagret bare på denne telefonen.' : 'Dybde er hentet fra beskrivelsen og kan være unøyaktig. Kilde: «Vrakdykking i Norge».') + '</div>';
+    '<div class="note">Posisjon ' + coord + '.' + (p.own ? ' Lagret bare på denne telefonen.' : '') + '</div>';
+  p.dp.forEach((e, k) => loadArticle(e.title, $('#dpText' + k)));
   $('#starBtn').onclick = e => {
     saved.has(id) ? saved.delete(id) : saved.add(id);
     store.set('saved', [...saved]); e.currentTarget.classList.toggle('on', saved.has(id)); render();
@@ -187,7 +248,7 @@ q.addEventListener('input', () => {
   for (const p of places) { const n = norm(p.name); const i = n.indexOf(v); if (i >= 0) hits.push([i === 0 ? 0 : 1, p]); }
   hits.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, 'nb'));
   res.innerHTML = hits.length ? hits.slice(0, 40).map(([, p]) =>
-    '<button data-id="' + esc(p.id) + '"><span class="dot ' + (isNat(p.type) ? 'n' : 'w') + '" style="color:#fff">' + ICON[p.type] + '</span><span>' + esc(p.name) + '<small>' + esc(TYPES[p.type]) + ' · ' + esc(p.region || 'Egen plass') + (p.depth ? ' · ' + esc(p.depth) + ' m' : '') + '</small></span></button>').join('')
+    '<button data-id="' + esc(p.id) + '"><span class="dot ' + (isNat(p.type) ? 'n' : 'w') + '" style="color:#fff">' + ICON[p.type] + '</span><span>' + esc(p.name) + '<small>' + esc(TYPES[p.type]) + ' · ' + esc(p.region || (p.own ? 'Egen plass' : 'Dykkepedia')) + (p.depth ? ' · ' + esc(p.depth) + ' m' : '') + '</small></span></button>').join('')
     : '<div class="none">Ingen treff på «' + esc(q.value.trim()) + '»</div>';
   res.hidden = false;
 });
@@ -201,6 +262,12 @@ $('#fVrak').checked = filters.vrak; $('#fNatur').checked = filters.natur;
 $('#fVrak').onchange = e => { filters.vrak = e.target.checked; saveFilters(); };
 $('#fNatur').onchange = e => { filters.natur = e.target.checked; saveFilters(); };
 function saveFilters() { store.set('filters', filters); render(); }
+function syncLevels() { document.querySelectorAll('#lvls button').forEach(b => b.classList.toggle('on', filters.levels.includes(+b.dataset.l))); }
+document.querySelectorAll('#lvls button').forEach(b => b.onclick = () => {
+  const l = +b.dataset.l; filters.levels = filters.levels.includes(l) ? filters.levels.filter(x => x !== l) : filters.levels.concat(l);
+  syncLevels(); saveFilters();
+});
+syncLevels();
 document.querySelectorAll('[data-open]').forEach(b => b.onclick = () => {
   $('#menu').hidden = true;
   ({ add: startPlacing, saved: openSaved, filters: openFilters, settings: openSettings })[b.dataset.open]();
@@ -225,7 +292,7 @@ function openSettings() {
     '<div class="sec">Kart</div><div class="grp"><div class="it"><span>Kartgrunnlag</span>' + seg('base', [['topo', 'Topo'], ['sjo', 'Sjøkart']]) + '</div>' +
     sw('dTall', 'Vis dybdetall', 'Dybdepunkter fra Kartverket, vises når du zoomer godt inn') +
     sw('dKoter', 'Vis dybdekoter', 'Dybdekurver fra Kartverket, vises når du zoomer godt inn') + '</div>' +
-    '<div class="sec">Om appen og kilder</div><div class="grp"><div class="it"><span>Kart og dybdedata © Kartverket. Vrakdata fra kartet «Vrakdykking i Norge» (' + places.filter(p => !p.own).length + ' plasser). Dine egne plasser og stjerner lagres bare på denne telefonen.<small>Ikke til navigasjon.</small></span></div></div>');
+    '<div class="sec">Om appen og kilder</div><div class="grp"><div class="it"><span>Kart og dybdedata © Kartverket. Vrakdata fra kartet «Vrakdykking i Norge» (' + places.filter(p => p.id[0] === 'v').length + ' plasser). Dykkesteder og artikler fra Dykkepedia (' + places.filter(p => p.dp.length).length + ' plasser, tekst hentes fra dykkepedia.com). Dine egne plasser og stjerner lagres bare på denne telefonen.<small>Ikke til navigasjon.</small></span></div></div>');
   const body = $('#pageBody');
   const autoBox = body.querySelector('input[data-k=auto]'); autoBox.checked = settings.theme === 'auto';
   body.querySelectorAll('.th').forEach(b => b.onclick = () => { settings.theme = b.dataset.t; done(); });
@@ -251,7 +318,7 @@ function openFilters() {
     filters.regions = [...b.querySelectorAll('input[name=re]:checked')].map(i => i.value);
     filters.maxDepth = +$('#fDepth').value; filters.onlyDepth = $('#fOnly').checked; saveFilters();
   };
-  $('#fReset').onclick = () => { filters = { vrak: true, natur: true, types, regions: REGIONS.slice(), maxDepth: 0, onlyDepth: false }; $('#fVrak').checked = $('#fNatur').checked = true; saveFilters(); openFilters(); };
+  $('#fReset').onclick = () => { filters = { vrak: true, natur: true, types, regions: REGIONS.slice(), maxDepth: 0, onlyDepth: false, levels: [1, 2, 3] }; syncLevels(); $('#fVrak').checked = $('#fNatur').checked = true; saveFilters(); openFilters(); };
 }
 
 function openSaved() {
