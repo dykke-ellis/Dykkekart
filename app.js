@@ -43,7 +43,7 @@ const bases = {
   topo: L.tileLayer(KV + 'topo/default/webmercator/{z}/{y}/{x}.png', { attribution: ATTR, maxZoom: 18 }),
   sjo: L.tileLayer(KV + 'sjokartraster/default/webmercator/{z}/{y}/{x}.png', { attribution: ATTR, maxZoom: 18 })
 };
-const wms = layers => L.tileLayer.wms('https://wms.geonorge.no/skwms1/wms.dybdedata2', { layers, format: 'image/png', transparent: true, version: '1.3.0', attribution: ATTR, maxZoom: 18, minZoom: 9 });
+const wms = layers => L.tileLayer.wms('https://wms.geonorge.no/skwms1/wms.dybdedata2', { layers, format: 'image/png', transparent: true, version: '1.3.0', attribution: ATTR, maxZoom: 18, minZoom: 13, detectRetina: true });
 const depthLayers = { koter: wms('Dybdekontur'), tall: wms('Dybdepunkt') };
 function applyMap() {
   for (const k in bases) { if (k === settings.base) bases[k].addTo(map); else map.removeLayer(bases[k]); }
@@ -223,8 +223,8 @@ function openSettings() {
     '<button class="th d' + (settings.theme === 'dark' ? ' on' : '') + '" data-t="dark"><div class="pv"><i></i></div>Mørk</button></div>' +
     sw('auto', 'Følg telefonens innstilling', 'Bytter automatisk mellom lys og mørk') + '</div>' +
     '<div class="sec">Kart</div><div class="grp"><div class="it"><span>Kartgrunnlag</span>' + seg('base', [['topo', 'Topo'], ['sjo', 'Sjøkart']]) + '</div>' +
-    sw('dTall', 'Vis dybdetall', 'Dybdepunkter fra Kartverket, synlig når du zoomer inn') +
-    sw('dKoter', 'Vis dybdekoter', 'Dybdekurver fra Kartverket, synlig når du zoomer inn') + '</div>' +
+    sw('dTall', 'Vis dybdetall', 'Dybdepunkter fra Kartverket, vises når du zoomer godt inn') +
+    sw('dKoter', 'Vis dybdekoter', 'Dybdekurver fra Kartverket, vises når du zoomer godt inn') + '</div>' +
     '<div class="sec">Om appen og kilder</div><div class="grp"><div class="it"><span>Kart og dybdedata © Kartverket. Vrakdata fra kartet «Vrakdykking i Norge» (' + places.filter(p => !p.own).length + ' plasser). Dine egne plasser og stjerner lagres bare på denne telefonen.<small>Ikke til navigasjon.</small></span></div></div>');
   const body = $('#pageBody');
   const autoBox = body.querySelector('input[data-k=auto]'); autoBox.checked = settings.theme === 'auto';
