@@ -61,17 +61,23 @@ const cluster = L.markerClusterGroup({
   iconCreateFunction: c => L.divIcon({ html: '<div class="cl">' + c.getChildCount() + '</div>', className: '', iconSize: [40, 40] })
 });
 map.addLayer(cluster);
+const ownLayer = L.layerGroup().addTo(map);
 
 let places = [];       // alle plasser: {id,name,type,lat,lon,region,years,depth,desc,img,own}
 const markers = new Map();
 let selId = null;
 
 function mkIcon(p, sel) {
+  if (p.own) {
+    const d = depthNum(p.depth);
+    return L.divIcon({ html: '<div class="ow' + (sel ? ' sel' : '') + '"><span>' + (d != null && !isNaN(d) ? d + '<small>m</small>' : '<i></i>') + '</span></div>', className: '', iconSize: [34, 34], iconAnchor: [17, 41] });
+  }
   const cls = 'mk ' + (isNat(p.type) ? 'n' : 'w') + (p.own ? ' u' : '') + (sel ? ' sel' : '');
   return L.divIcon({ html: '<div class="' + cls + '">' + ICON[p.type] + '</div>', className: '', iconSize: [30, 30], iconAnchor: [15, 15] });
 }
 const depthNum = d => d ? parseInt(String(d).split('–').pop(), 10) : null;
 function visible(p) {
+  if (p.own) return true;
   if (isNat(p.type) ? !filters.natur : !filters.vrak) return false;
   if (!isNat(p.type) && !filters.types.includes(p.type)) return false;
   if (!p.own && p.region && !filters.regions.includes(p.region)) return false;
@@ -82,13 +88,14 @@ function visible(p) {
   return true;
 }
 function render() {
-  cluster.clearLayers(); markers.clear();
+  cluster.clearLayers(); ownLayer.clearLayers(); markers.clear();
   const list = [];
   for (const p of places) {
     if (!visible(p) && p.id !== selId) continue;
-    const m = L.marker([p.lat, p.lon], { icon: mkIcon(p, p.id === selId), title: p.name });
+    const m = L.marker([p.lat, p.lon], { icon: mkIcon(p, p.id === selId), title: p.name, zIndexOffset: p.own ? 1000 : 0 });
     m.on('click', () => openPlace(p.id));
-    markers.set(p.id, m); list.push(m);
+    markers.set(p.id, m);
+    if (p.own) ownLayer.addLayer(m); else list.push(m);
   }
   cluster.addLayers(list);
   const n = Object.keys(TYPES).length - 1;
@@ -189,7 +196,7 @@ function openPlace(id) {
   const coord = p.lat.toFixed(5) + ', ' + p.lon.toFixed(5);
   $('#sheetBody').innerHTML =
     '<div class="hd"><div class="t"><div class="chips"><span class="chip ' + (nat ? 'n' : 'w') + '">' + (nat ? 'NATUR' : 'VRAK · ' + esc(TYPES[p.type]).toUpperCase()) + '</span>' +
-    (p.own ? '<span class="chip">Min plass</span>' : '') + (p.dpOnly ? '<span class="chip dpc">Dykkepedia</span>' : '') + '</div>' +
+    (p.own ? '<span class="chip u">Min plass</span>' : '') + (p.dpOnly ? '<span class="chip dpc">Dykkepedia</span>' : '') + '</div>' +
     '<h2><span>' + esc(p.name) + '</span><button class="star' + (saved.has(id) ? ' on' : '') + '" id="starBtn" aria-label="Lagre"><svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg></button></h2>' +
     '<div class="sub">' + esc(p.region || (p.own ? 'Egen plass' : 'Dykkepedia')) + esc(fmtDist(p)) + '</div></div>' +
     (p.img ? '<img class="pic" alt="" referrerpolicy="no-referrer" loading="lazy" src="' + esc(p.img) + '" onerror="this.remove()">' : '') + '</div>' +
@@ -208,7 +215,7 @@ function openPlace(id) {
     store.set('saved', [...saved]); e.currentTarget.classList.toggle('on', saved.has(id)); render();
   };
   $('#copyBtn').onclick = () => navigator.clipboard?.writeText(coord).then(() => toast('Posisjon kopiert'), () => toast(coord));
-  if (p.own) $('#editBtn').onclick = () => openForm(p);
+  if (p.own) $('#editBtn').onclick = () => openForm(p, false);
   sheet.hidden = false; sheet.style.height = ''; $('#sheetBody').scrollTop = 0;
   document.body.classList.add('split'); $('#backBtn').hidden = false;
   try { history.replaceState(null, '', '#' + id); } catch {}
@@ -248,7 +255,7 @@ q.addEventListener('input', () => {
   for (const p of places) { const n = norm(p.name); const i = n.indexOf(v); if (i >= 0) hits.push([i === 0 ? 0 : 1, p]); }
   hits.sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name, 'nb'));
   res.innerHTML = hits.length ? hits.slice(0, 40).map(([, p]) =>
-    '<button data-id="' + esc(p.id) + '"><span class="dot ' + (isNat(p.type) ? 'n' : 'w') + '" style="color:#fff">' + ICON[p.type] + '</span><span>' + esc(p.name) + '<small>' + esc(TYPES[p.type]) + ' · ' + esc(p.region || (p.own ? 'Egen plass' : 'Dykkepedia')) + (p.depth ? ' · ' + esc(p.depth) + ' m' : '') + '</small></span></button>').join('')
+    '<button data-id="' + esc(p.id) + '"><span class="dot ' + (p.own ? 'u' : isNat(p.type) ? 'n' : 'w') + '" style="color:#fff">' + ICON[p.type] + '</span><span>' + esc(p.name) + '<small>' + esc(TYPES[p.type]) + ' · ' + esc(p.region || (p.own ? 'Egen plass' : 'Dykkepedia')) + (p.depth ? ' · ' + esc(p.depth) + ' m' : '') + '</small></span></button>').join('')
     : '<div class="none">Ingen treff på «' + esc(q.value.trim()) + '»</div>';
   res.hidden = false;
 });
@@ -322,50 +329,94 @@ function openFilters() {
 }
 
 function openSaved() {
-  const row = p => '<button class="li" data-id="' + esc(p.id) + '"><span class="dot ' + (isNat(p.type) ? 'n' : 'w') + '" style="color:#fff">' + ICON[p.type] + '</span><span>' + esc(p.name) + '<small>' + esc(TYPES[p.type]) + (p.depth ? ' · ' + esc(p.depth) + ' m' : '') + '</small></span></button>';
+  const row = p => '<button class="li" data-id="' + esc(p.id) + '"><span class="dot ' + (p.own ? 'u' : isNat(p.type) ? 'n' : 'w') + '" style="color:#fff">' + ICON[p.type] + '</span><span>' + esc(p.name) + '<small>' + esc(TYPES[p.type]) + (p.depth ? ' · ' + esc(p.depth) + ' m' : '') + '</small></span></button>';
   const st = places.filter(p => saved.has(p.id)), mine = places.filter(p => p.own);
   openPage('Lagrede plasser',
     '<div class="sec">Med stjerne</div><div class="grp">' + (st.length ? st.map(row).join('') : '<div class="empty">Trykk på stjernen på et vrak for å lagre det her.</div>') + '</div>' +
-    '<div class="sec">Mine dykkeplasser</div><div class="grp">' + (mine.length ? mine.map(row).join('') : '<div class="empty">Ingen ennå. Bruk «Legg til dykkeplass» i menyen.</div>') + '</div>');
+    '<div class="sec">Mine dykkeplasser</div><div class="grp">' + (mine.length ? mine.map(row).join('') : '<div class="empty">Ingen ennå. Trykk på + nede til høyre på kartet.</div>') + '</div>');
   $('#pageBody').onclick = e => { const b = e.target.closest('[data-id]'); if (b) { openPlace(b.dataset.id); centerOn(places.find(p => p.id === b.dataset.id), 14); } };
 }
 
 // ---------- Legg til dykkeplass ----------
-function startPlacing() {
-  closeOverlays(); if (!sheet.hidden) closeSheet();
-  document.body.classList.add('place'); $('#placebar').hidden = false;
+// 1) + viser en nål midt på skjermen, 2) kartet flyttes under nålen, 3) haken velger plassen, 4) kort skjema for dybde og beskrivelse.
+const addSheet = $('#addSheet');
+let placing = null, tmpMarker = null;
+function placeInfo() {
+  if (!placing) return;
+  const c = map.getCenter(), z = map.getZoom();
+  $('#placeInfo').textContent = z < 13 ? 'Zoom inn for å treffe nøyaktig' : c.lat.toFixed(5) + ', ' + c.lng.toFixed(5);
 }
-function stopPlacing() { document.body.classList.remove('place'); $('#placebar').hidden = true; }
-$('#placeCancel').onclick = stopPlacing;
-$('#placeOk').onclick = () => { const c = map.getCenter(); stopPlacing(); openForm({ lat: c.lat, lon: c.lng, type: 'natur', name: '', depth: '', desc: '' }, true); };
+map.on('move zoom', placeInfo);
+function startPlacing(p) {
+  closeOverlays(); if (!sheet.hidden) closeSheet(); closeForm();
+  placing = p || {};
+  if (p && p.lat != null) map.setView([p.lat, p.lon], Math.max(map.getZoom(), 15), { animate: false });
+  $('#placeTitle').textContent = p && p.id ? 'Flytt kartet til ny posisjon' : 'Flytt kartet til plassen';
+  document.body.classList.add('place'); $('#placebar').hidden = false; placeInfo();
+}
+function stopPlacing() { placing = null; document.body.classList.remove('place'); $('#placebar').hidden = true; }
+$('#addBtn').onclick = () => startPlacing();
+$('#placeCancel').onclick = () => { const p = placing; stopPlacing(); if (p && p.id) openForm(p, false); };
+$('#placeOk').onclick = () => {
+  const c = map.getCenter(), p = placing || {};
+  stopPlacing();
+  openForm(Object.assign({ type: 'natur', name: '', depth: '', desc: '' }, p, { lat: c.lat, lon: c.lng }), !p.id);
+};
+function closeForm() {
+  addSheet.hidden = true; document.body.classList.remove('adding');
+  if (tmpMarker) { map.removeLayer(tmpMarker); tmpMarker = null; }
+}
 function openForm(p, isNew) {
-  openPage(isNew ? 'Ny dykkeplass' : 'Rediger plass',
-    '<label class="field"><small>Navn</small><input id="nName" value="' + esc(p.name) + '" placeholder="F.eks. Steinbrudd-veggen"></label>' +
-    '<label class="field"><small>Type</small><select id="nType">' + Object.keys(TYPES).map(t => '<option value="' + t + '"' + (p.type === t ? ' selected' : '') + '>' + TYPES[t] + '</option>').join('') + '</select></label>' +
-    '<label class="field"><small>Dybde i meter (f.eks. 12 eller 12–25)</small><input id="nDepth" inputmode="numeric" value="' + esc(p.depth || '') + '"></label>' +
-    '<label class="field"><small>Notater</small><textarea id="nDesc" placeholder="Innstikk, strøm, hva du så">' + esc(p.desc || '') + '</textarea></label>' +
-    '<div class="note">Posisjon ' + p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) + '. Lagres bare på denne telefonen.</div>' +
-    '<div class="row" style="margin-top:16px"><button class="btn" id="nSave">Lagre</button>' + (isNew ? '' : '<button class="btn red" id="nDel">Slett</button>') + '</div><div id="nAsk"></div>',
-    isNew ? null : () => openPlace(p.id));
+  closeOverlays(); if (!sheet.hidden) closeSheet();
+  if (tmpMarker) map.removeLayer(tmpMarker);
+  tmpMarker = L.marker([p.lat, p.lon], { icon: mkIcon({ own: true, depth: p.depth }, true), interactive: false, zIndexOffset: 2000 }).addTo(map);
+  const nat = isNat(p.type);
+  $('#addBody').innerHTML =
+    '<div class="fh"><h2>' + (isNew ? 'Ny dykkeplass' : 'Rediger plass') + '</h2><button class="ib" id="nClose" aria-label="Lukk"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+    '<div class="frow"><label class="field dep"><small>Dybde</small><span class="unit"><input id="nDepth" inputmode="decimal" autocomplete="off" placeholder="0" value="' + esc(p.depth || '') + '"><b>m</b></span></label>' +
+    '<div class="field"><small>Type</small><div class="seg big" id="nType"><button type="button" data-v="natur" class="' + (nat ? 'on' : '') + '">Natur</button><button type="button" data-v="vrak" class="' + (nat ? '' : 'on') + '">Vrak</button></div></div></div>' +
+    '<label class="field"><small>Kort beskrivelse</small><textarea id="nDesc" rows="3" maxlength="280" placeholder="Innstikk, strøm, hva du så …">' + esc(p.desc || '') + '</textarea></label>' +
+    '<label class="field"><small>Navn (valgfritt)</small><input id="nName" maxlength="60" autocomplete="off" value="' + esc(p.name || '') + '" placeholder="' + esc(defaultName()) + '"></label>' +
+    '<div class="row"><button class="btn ok" id="nSave"><svg viewBox="0 0 24 24"><path d="M4.5 12.5l5 5L19.5 7"/></svg>Lagre</button>' +
+    (isNew ? '' : '<button class="btn ghost" id="nMove">Flytt</button><button class="btn red" id="nDel">Slett</button>') + '</div><div id="nAsk"></div>' +
+    '<div class="note">Posisjon ' + p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) + '. Lagres bare på denne telefonen.</div>';
+  addSheet.hidden = false; document.body.classList.add('adding');
+  // vis plassen over skjemaet
+  requestAnimationFrame(() => {
+    const z = map.getZoom(), h = innerWidth >= 760 ? 0 : addSheet.offsetHeight;
+    const pt = map.project([p.lat, p.lon], z).add([innerWidth >= 760 ? -210 : 0, h / 2]);
+    map.panTo(map.unproject(pt, z), { animate: true });
+  });
+  if (isNew) setTimeout(() => $('#nDepth')?.focus(), 250);
+  let type = p.type;
+  $('#nType').onclick = e => {
+    const b = e.target.closest('button'); if (!b) return;
+    type = b.dataset.v === 'natur' ? 'natur' : (isNat(p.type) ? 'annet' : p.type);
+    $('#nType').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  };
+  $('#nDepth').oninput = e => tmpMarker && tmpMarker.setIcon(mkIcon({ own: true, depth: e.target.value.trim() }, true));
+  $('#nClose').onclick = () => { closeForm(); if (!isNew) openPlace(p.id); };
   $('#nSave').onclick = () => {
-    const name = $('#nName').value.trim(); if (!name) { $('#nName').focus(); return toast('Gi plassen et navn'); }
-    const o = { id: p.id || 'u' + Date.now(), name, type: $('#nType').value, lat: p.lat, lon: p.lon, depth: $('#nDepth').value.trim().replace('-', '–'), desc: $('#nDesc').value.trim() };
+    const depth = $('#nDepth').value.trim().replace(/\s*m$/i, '').replace(/\s*-\s*/, '–').replace('.', ',');
+    if (depth && !/^\d{1,3}(,\d)?(–\d{1,3}(,\d)?)?$/.test(depth)) { $('#nDepth').focus(); return toast('Skriv dybden som et tall, f.eks. 18'); }
+    const o = { id: p.id || 'u' + Date.now(), name: $('#nName').value.trim() || p.name || defaultName(), type, lat: p.lat, lon: p.lon, depth, desc: $('#nDesc').value.trim() };
     own = own.filter(x => x.id !== o.id).concat(o); store.set('own', own);
-    places = places.filter(x => x.id !== o.id).concat(Object.assign({ own: true }, o));
-    if (o.type === 'natur') filters.natur = $('#fNatur').checked = true; else filters.vrak = $('#fVrak').checked = true;
-    if (!isNatType(o.type) && !filters.types.includes(o.type)) filters.types.push(o.type);
-    saveFilters(); $('#page').hidden = true; openPlace(o.id); toast('Lagret');
+    places = places.filter(x => x.id !== o.id).concat(Object.assign({ own: true, dp: [] }, o));
+    closeForm(); render(); openPlace(o.id); toast('Dykkeplassen er lagret');
   };
-  if (!isNew) $('#nDel').onclick = () => {
-    $('#nAsk').innerHTML = '<div class="row"><span style="flex:1 1 100%">Slette «' + esc(p.name) + '» for godt?</span><button class="btn red" id="nYes">Ja, slett</button><button class="btn ghost" id="nNo">Avbryt</button></div>';
-    $('#nNo').onclick = () => { $('#nAsk').innerHTML = ''; };
-    $('#nYes').onclick = () => {
-      own = own.filter(x => x.id !== p.id); store.set('own', own); places = places.filter(x => x.id !== p.id);
-      saved.delete(p.id); store.set('saved', [...saved]); $('#page').hidden = true; closeSheet(); render(); toast('Slettet');
+  if (!isNew) {
+    $('#nMove').onclick = () => startPlacing(p);
+    $('#nDel').onclick = () => {
+      $('#nAsk').innerHTML = '<div class="row"><span style="flex:1 1 100%">Slette «' + esc(p.name) + '» for godt?</span><button class="btn red" id="nYes">Ja, slett</button><button class="btn ghost" id="nNo">Avbryt</button></div>';
+      $('#nNo').onclick = () => { $('#nAsk').innerHTML = ''; };
+      $('#nYes').onclick = () => {
+        own = own.filter(x => x.id !== p.id); store.set('own', own); places = places.filter(x => x.id !== p.id);
+        saved.delete(p.id); store.set('saved', [...saved]); closeForm(); render(); toast('Slettet');
+      };
     };
-  };
+  }
 }
-const isNatType = isNat;
+function defaultName() { return 'Min dykkeplass ' + (own.length + 1); }
 
 // ---------- Posisjon ----------
 let myPos = null, posMarker = null;

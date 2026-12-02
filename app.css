@@ -1,13 +1,13 @@
 /* Dykkekart: Kartverkets kart i full skjerm, med panel og meny som på skissene (v3). */
 :root{
   --bg:#fff;--card:#f2f5f8;--ink:#13263a;--mut:#5d6f82;--line:#e1e7ee;
-  --pri:#0f2a44;--onpri:#fff;--wreck:#e2541b;--nat:#14a39a;--sh:0 4px 18px rgba(10,30,50,.18);
+  --pri:#0f2a44;--onpri:#fff;--wreck:#e2541b;--nat:#14a39a;--own:#7a3fe0;--sh:0 4px 18px rgba(10,30,50,.18);
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);
   color-scheme:light;
 }
 :root.dark{
   --bg:#10233a;--card:#18324f;--ink:#eef4fa;--mut:#9fb2c6;--line:#24425f;
-  --pri:#1fc2b4;--onpri:#062420;--sh:0 4px 18px rgba(0,0,0,.45);color-scheme:dark;
+  --pri:#1fc2b4;--onpri:#062420;--own:#9b6bff;--sh:0 4px 18px rgba(0,0,0,.45);color-scheme:dark;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -43,7 +43,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #fVrak:checked+i{background:var(--wreck)}#fNatur:checked+i{background:var(--nat)}
 .tgl input:checked+i::after,.sw input:checked+i::after{left:21px}
 .dot{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center}
-.dot.w{background:var(--wreck)}.dot.n{background:var(--nat)}
+.dot.w{background:var(--wreck)}.dot.n{background:var(--nat)}.dot.u{background:var(--own)}
 .mi{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:12px 16px;border-top:1px solid var(--line)}
 .mi:first-of-type{border-top:0}
 .mi span{flex:1}.mi em{font-style:normal;color:var(--mut);font-size:22px}
@@ -53,7 +53,8 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .rb{width:50px;height:50px;border-radius:50%;background:var(--bg);box-shadow:var(--sh);display:grid;place-items:center}
 .back{position:fixed;left:14px;top:calc(var(--st) + 10px);z-index:1001}
 body.split .top,body.split .fab{display:none}
-body.place .top,body.place .fab{display:none}
+body.place .top,body.place .fab,body.adding .top,body.adding .fab{display:none}
+.rb.add{background:var(--own);color:#fff}.rb.add svg{width:26px;height:26px;stroke-width:2.4}
 .toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--st) + 70px);z-index:1200;background:var(--pri);color:var(--onpri);padding:10px 16px;border-radius:12px;box-shadow:var(--sh);font-size:14px;max-width:90vw}
 
 /* Markører */
@@ -75,7 +76,7 @@ body.place .top,body.place .fab{display:none}
 .hd .t{flex:1;min-width:0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
 .chip{font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;background:var(--card);color:var(--mut)}
-.chip.w{background:rgba(226,84,27,.14);color:var(--wreck)}.chip.n{background:rgba(20,163,154,.16);color:var(--nat)}
+.chip.u{background:var(--own);color:#fff}.chip.w{background:rgba(226,84,27,.14);color:var(--wreck)}.chip.n{background:rgba(20,163,154,.16);color:var(--nat)}
 h2{font-size:25px;line-height:1.15;margin:0;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .star{width:44px;height:44px;display:grid;place-items:center;color:var(--mut);flex:none;margin:-8px -10px -8px 0}
 .star.on{color:#f0a400}.star.on svg{fill:currentColor}
@@ -127,13 +128,40 @@ h2{font-size:25px;line-height:1.15;margin:0;display:flex;align-items:center;gap:
 .li:first-child{border-top:0}.li span{flex:1;min-width:0}.li small{display:block;color:var(--mut);font-size:13px}
 .empty{padding:16px;color:var(--mut)}
 
-/* Plassering av ny dykkeplass */
-.placebar .cross{position:fixed;left:50%;top:50%;width:36px;height:36px;margin:-18px 0 0 -18px;z-index:1000;pointer-events:none;
-  background:linear-gradient(var(--wreck),var(--wreck)) center/2px 100% no-repeat,linear-gradient(var(--wreck),var(--wreck)) center/100% 2px no-repeat}
-.pbar{position:fixed;left:12px;right:12px;bottom:calc(var(--sb) + 16px);z-index:1000;background:var(--bg);border-radius:16px;box-shadow:var(--sh);padding:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:520px;margin:0 auto}
-.pbar span{flex:1 1 100%;font-size:14px;color:var(--mut)}
-.pbar .btn{flex:1}
-@media (min-width:760px){.sheet{left:12px;right:auto;width:420px;height:auto!important;top:calc(var(--st) + 72px);bottom:12px;border-radius:20px}.grip{display:none}.sc{padding-top:16px}}
+/* Egne dykkeplasser: lilla nål med dybden i */
+.ow{width:34px;height:34px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--own);border:2.5px solid #fff;box-shadow:-1px 1px 5px rgba(0,0,0,.4);display:grid;place-items:center;transition:transform .15s}
+.ow span{transform:rotate(45deg);color:#fff;font-weight:800;font-size:13px;line-height:1;letter-spacing:-.3px;display:flex;align-items:baseline}
+.ow small{font-size:9px;font-weight:700;margin-left:1px}
+.ow i{width:8px;height:8px;border-radius:50%;background:#fff}
+.ow.sel{transform:rotate(-45deg) scale(1.25);box-shadow:-1px 1px 5px rgba(0,0,0,.4),0 0 0 9px rgba(122,63,224,.25)}
+
+/* Velg posisjon: nål midt på skjermen, kartet flyttes under */
+.pin{position:fixed;left:50%;top:50%;width:40px;height:56px;margin:-55px 0 0 -20px;z-index:1000;pointer-events:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))}
+.pin svg{width:40px;height:56px;stroke:#fff;stroke-width:2.5}
+.pin path{fill:var(--own)}.pin circle{fill:#fff;stroke:none}
+.pin i{position:absolute;left:50%;bottom:-6px;width:10px;height:4px;margin-left:-5px;border-radius:50%;background:rgba(0,0,0,.35)}
+.phint{position:fixed;left:12px;right:12px;top:calc(var(--st) + 10px);z-index:1000;max-width:520px;margin:0 auto;background:var(--bg);border-radius:18px;box-shadow:var(--sh);padding:10px 16px;text-align:center}
+.phint b{display:block}.phint small{display:block;color:var(--mut);font-size:13px;font-variant-numeric:tabular-nums}
+.pacts{position:fixed;left:0;right:0;bottom:calc(var(--sb) + 40px);z-index:1000;display:flex;justify-content:center;align-items:center;gap:28px;pointer-events:none}
+.pacts .rb{pointer-events:auto;width:56px;height:56px}
+.pacts .rb.ok{width:76px;height:76px;background:var(--own);color:#fff;box-shadow:0 6px 20px rgba(80,30,170,.45)}
+.pacts .rb.ok svg{width:38px;height:38px;stroke-width:3}
+
+/* Skjema for egen plass */
+.addsheet{height:auto;max-height:88vh}
+.addsheet .sc{padding-top:14px}
+.fh{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
+.fh .ib{margin-right:-10px;color:var(--mut)}
+.frow{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end}
+.unit{display:flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:12px;padding-right:14px}
+.field .unit input{border:0;background:none;font-size:26px;font-weight:700;padding:6px 12px;min-width:0}
+.unit b{color:var(--mut);font-size:18px}
+.seg.big{display:flex;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.seg.big button{flex:1;height:44px;font-size:15px}
+.field textarea[rows]{min-height:0}
+.btn.ok{background:var(--own);color:#fff;flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.ok svg{width:20px;height:20px;stroke-width:2.6}
+@media (min-width:760px){.sheet{left:12px;right:auto;width:420px;height:auto!important;top:calc(var(--st) + 72px);bottom:12px;border-radius:20px}.grip{display:none}.sc{padding-top:16px}.addsheet{top:auto}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* Nivå-velger i menyen */
