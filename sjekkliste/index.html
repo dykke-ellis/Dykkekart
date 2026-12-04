@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="theme-color" content="#f4f7fa">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Sjekkliste">
+<title>Sjekkliste</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="ikon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="stylesheet" href="sjekkliste.css">
+<script>/* Velg tema før siden tegnes, så den ikke blinker */
+try{var s=JSON.parse(localStorage.getItem('dk_settings')||'{}').theme||'auto';if(s==='dark'||(s==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
+</head>
+<body>
+<header class="hd">
+  <div class="hrow">
+    <div class="htxt">
+      <h1>Sjekkliste</h1>
+      <p id="sum">&nbsp;</p>
+    </div>
+    <button class="txtbtn" id="editBtn">Rediger</button>
+    <button class="plus" id="addBtn" aria-label="Legg til"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  </div>
+  <div class="bar" id="bar"><i id="barFill"></i></div>
+</header>
+
+<main id="list"></main>
+
+<div class="foot">
+  <button class="reset" id="resetAll"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5"/></svg>Nullstill alle haker</button>
+  <p class="hint" id="hint">Trykk på en linje for å huke av. Sveip til venstre for å slette. Alt lagres på telefonen.</p>
+</div>
+
+<!-- Bunnark: legg til / endre navn -->
+<div class="scrim" id="scrim" hidden></div>
+<section class="sheet" id="sheet" hidden role="dialog" aria-modal="true">
+  <div class="grab"></div>
+  <div id="sheetBody"></div>
+</section>
+
+<div class="toast" id="toast" hidden><span id="toastTxt"></span><button id="toastBtn">Angre</button></div>
+
+<script src="sjekkliste.js"></script>
+</body>
+</html>
