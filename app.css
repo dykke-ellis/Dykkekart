@@ -44,6 +44,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .tgl input:checked+i::after,.sw input:checked+i::after{left:21px}
 .dot{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center}
 .dot.w{background:var(--wreck)}.dot.n{background:var(--nat)}.dot.u{background:var(--own)}
+a.mi{color:inherit;text-decoration:none}
 .mi{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:12px 16px;border-top:1px solid var(--line)}
 .mi:first-of-type{border-top:0}
 .mi span{flex:1}.mi em{font-style:normal;color:var(--mut);font-size:22px}
